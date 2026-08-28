@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ScribeAid — Plain-Language Document Reader</title>
+<meta name="theme-color" content="#0f5257">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1c2b2a; --paper:#faf7f0; --panel:#ffffff;
+    --teal:#0f5257; --teal-deep:#0a3a3d; --gold:#c98a2c;
+    --line:#d9d2c2; --good:#2f6b3a; --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Atkinson Hyperlegible',sans-serif;font-size:19px;line-height:1.55;}
+  .wrap{max-width:720px;margin:0 auto;padding:28px 20px 80px;}
+  header{margin-bottom:28px;}
+  .eyebrow{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--teal);font-weight:700;margin-bottom:6px;}
+  h1{font-family:'Fraunces',serif;font-weight:600;font-size:38px;margin:0 0 10px;color:var(--teal-deep);line-height:1.1;}
+  .sub{color:#4a5654;font-size:18px;max-width:52ch;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:20px;}
+  .step-label{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--teal-deep);margin-bottom:14px;}
+  .step-num{width:28px;height:28px;border-radius:50%;background:var(--teal);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;}
+  .drop{border:2px dashed var(--line);border-radius:10px;padding:26px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;}
+  .drop:hover,.drop.drag{border-color:var(--teal);background:#f2f7f6;}
+  .drop input{display:none;}
+  .drop p{margin:6px 0 0;color:#5b6664;font-size:16px;}
+  .drop .icon{font-size:30px;}
+  #previewWrap{display:none;margin-top:16px;}
+  #previewWrap img{max-width:100%;border-radius:10px;border:1px solid var(--line);display:block;}
+  select,button{font-family:inherit;font-size:16px;}
+  .controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:16px;}
+  label.field{display:flex;flex-direction:column;gap:5px;font-size:14px;color:#4a5654;font-weight:700;}
+  select{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);}
+  .primary-btn{background:var(--teal);color:#fff;border:none;padding:13px 22px;border-radius:9px;font-weight:700;cursor:pointer;font-size:17px;transition:background .15s,transform .1s;}
+  .primary-btn:hover{background:var(--teal-deep);}
+  .primary-btn:active{transform:scale(.98);}
+  .primary-btn:disabled{background:#a9b6b4;cursor:not-allowed;}
+  .status{display:none;margin-top:16px;font-size:15px;color:var(--teal-deep);align-items:center;gap:10px;}
+  .status.show{display:flex;}
+  .spinner{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--teal);animation:spin .8s linear infinite;flex-shrink:0;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #resultCard{display:none;}
+  #resultCard .step-label{color:var(--good);}
+  #resultCard .step-num{background:var(--good);}
+  #simplified{font-size:20px;line-height:1.65;}
+  #simplified ul{padding-left:22px;}
+  #simplified li{margin-bottom:10px;}
+  #simplified h3{font-family:'Fraunces',serif;font-size:22px;color:var(--teal-deep);margin:18px 0 8px;}
+  #simplified h3:first-child{margin-top:0;}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;}
+  .ghost-btn{background:none;border:1px solid var(--line);color:var(--teal-deep);padding:9px 16px;border-radius:8px;font-weight:700;cursor:pointer;font-size:15px;}
+  .ghost-btn:hover{border-color:var(--teal);background:#f2f7f6;}
+  .ghost-btn.speaking{background:var(--gold);border-color:var(--gold);color:#fff;}
+  #rawTextDetails{margin-top:14px;font-size:15px;color:#5b6664;}
+  #rawTextDetails summary{cursor:pointer;font-weight:700;color:var(--teal);}
+  #rawText{white-space:pre-wrap;background:#f4f1ea;padding:12px;border-radius:8px;margin-top:8px;font-size:14px;}
+  .error{display:none;background:#fbeeee;border:1px solid #e3a8a8;color:#7a2222;padding:12px 14px;border-radius:8px;margin-top:14px;font-size:15px;}
+  .error.show{display:block;}
+  footer{text-align:center;color:#8a938f;font-size:13px;margin-top:30px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">ScribeAid</div>
+    <h1>Turn confusing paperwork into plain words.</h1>
+    <p class="sub">Take a photo of a prescription flyer, bill, or notice. Get it back in simple, short sentences — in the language you choose.</p>
+  </header>
+
+  <div class="card">
+    <div class="step-label"><span class="step-num">1</span> Add a photo of the document</div>
+    <label class="drop" id="dropZone">
+      <span class="icon">📄</span>
+      <p><strong>Tap to choose a photo</strong> or drag one here</p>
+      <input type="file" id="fileInput" accept="image/*" capture="environment">
+    </label>
+    <div id="previewWrap"><img id="previewImg" alt="Selected document photo"></div>
+
+    <div class="controls">
+      <label class="field">
+        Rewrite in
+        <input type="text" id="langInput" list="langOptions" placeholder="Type or pick a language…" value="Same language, simpler words" autocomplete="off">
+        <datalist id="langOptions">
+          <option value="Same language, simpler words">
+          <option value="English">
+          <option value="Spanish">
+          <option value="Mandarin Chinese">
+          <option value="Cantonese">
+          <option value="Vietnamese">
+          <option value="Tagalog">
+          <option value="Arabic">
+          <option value="Russian">
+          <option value="Hindi">
+          <option value="Urdu">
+          <option value="Bengali">
+          <option value="Punjabi">
+          <option value="French">
+          <option value="Haitian Creole">
+          <option value="Portuguese">
+          <option value="German">
+          <option value="Italian">
+          <option value="Polish">
+          <option value="Ukrainian">
+          <option value="Turkish">
+          <option value="Persian (Farsi)">
+          <option value="Hebrew">
+          <option value="Korean">
+          <option value="Japanese">
+          <option value="Thai">
+          <option value="Khmer">
+          <option value="Burmese">
+          <option value="Nepali">
+          <option value="Somali">
+          <option value="Amharic">
+          <option value="Swahili">
+          <option value="Yoruba">
+          <option value="Igbo">
+          <option value="Hausa">
+          <option value="Indonesian">
+          <option value="Malay">
+          <option value="Dutch">
+          <option value="Greek">
+          <option value="Romanian">
+          <option value="Serbian">
+          <option value="Croatian">
+          <option value="Albanian">
+          <option value="Armenian">
+          <option value="Georgian">
+          <option value="Gujarati">
+          <option value="Marathi">
+          <option value="Tamil">
+          <option value="Telugu">
+        </datalist>
+      </label>
+      <label class="field">
+        Reading level
+        <select id="levelSelect">
+          <option value="5th-grade">Very simple (5th grade)</option>
+          <option value="8th-grade">Simple (8th grade)</option>
+          <option value="plain-adult">Plain adult English, jargon removed</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="controls">
+      <button class="primary-btn" id="goBtn" disabled>Simplify this document</button>
+    </div>
+
+    <div class="status" id="statusBox"><div class="spinner"></div><span id="statusText">Reading the photo…</span></div>
+    <div class="error" id="errorBox"></div>
+  </div>
+
+  <div class="card" id="resultCard">
+    <div class="step-label"><span class="step-num">✓</span> Here's what it says</div>
+    <div id="simplified"></div>
+    <div class="toolbar">
+      <button class="ghost-btn" id="listenBtn">🔊 Read it aloud</button>
+      <button class="ghost-btn" id="copyBtn">Copy text</button>
+      <button class="ghost-btn" id="resetBtn">Start over</button>
+    </div>
+    <details id="rawTextDetails">
+      <summary>See the original text ScribeAid read from your photo</summary>
+      <div id="rawText"></div>
+    </details>
+  </div>
+
+  <footer>Prototype — for real medical, legal, or financial decisions, always confirm with a professional or the issuing office.</footer>
+</div>
+
+<script>
+// ⚠️ Set this to your deployed backend URL after you deploy it (see README.md)
+const API_BASE_URL = "https://YOUR-BACKEND-URL.onrender.com";
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const previewWrap = document.getElementById('previewWrap');
+const previewImg = document.getElementById('previewImg');
+const goBtn = document.getElementById('goBtn');
+const statusBox = document.getElementById('statusBox');
+const statusText = document.getElementById('statusText');
+const errorBox = document.getElementById('errorBox');
+const resultCard = document.getElementById('resultCard');
+const simplifiedEl = document.getElementById('simplified');
+const rawTextEl = document.getElementById('rawText');
+const listenBtn = document.getElementById('listenBtn');
+const copyBtn = document.getElementById('copyBtn');
+const resetBtn = document.getElementById('resetBtn');
+
+let selectedFile = null;
+let simplifiedPlainText = '';
+
+function showError(msg){ errorBox.textContent = msg; errorBox.classList.add('show'); }
+function clearError(){ errorBox.classList.remove('show'); errorBox.textContent = ''; }
+
+['dragover','dragenter'].forEach(evt=>dropZone.addEventListener(evt,e=>{e.preventDefault();dropZone.classList.add('drag');}));
+['dragleave','drop'].forEach(evt=>dropZone.addEventListener(evt,e=>{e.preventDefault();dropZone.classList.remove('drag');}));
+dropZone.addEventListener('drop', e=>{ const f=e.dataTransfer.files[0]; if(f) handleFile(f); });
+fileInput.addEventListener('change', e=>{ if(e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file){
+  clearError();
+  selectedFile = file;
+  previewImg.src = URL.createObjectURL(file);
+  previewWrap.style.display = 'block';
+  goBtn.disabled = false;
+  resultCard.style.display = 'none';
+}
+
+goBtn.addEventListener('click', runPipeline);
+
+async function runPipeline(){
+  clearError();
+  goBtn.disabled = true;
+  statusBox.classList.add('show');
+  statusText.textContent = 'Reading the photo…';
+  resultCard.style.display = 'none';
+
+  try{
+    const formData = new FormData();
+    formData.append('image', selectedFile);
+
+    const ocrRes = await fetch(`${API_BASE_URL}/ocr`, { method:'POST', body: formData });
+    const ocrData = await ocrRes.json();
+    if(!ocrRes.ok) throw new Error(ocrData.error || 'OCR_FAILED');
+
+    rawTextEl.textContent = ocrData.text;
+    statusText.textContent = 'Rewriting in plain language…';
+
+    const simplifyRes = await fetch(`${API_BASE_URL}/simplify`, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({
+        text: ocrData.text,
+        language: (document.getElementById('langInput').value || '').trim() === 'Same language, simpler words'
+          ? 'the same language as the original, in simple everyday words'
+          : (document.getElementById('langInput').value || 'the same language as the original, in simple everyday words'),
+        level: document.getElementById('levelSelect').value
+      })
+    });
+    const simplifyData = await simplifyRes.json();
+    if(!simplifyRes.ok) throw new Error(simplifyData.error || 'SIMPLIFY_FAILED');
+
+    simplifiedEl.innerHTML = simplifyData.html;
+    simplifiedPlainText = simplifiedEl.innerText;
+
+    statusBox.classList.remove('show');
+    resultCard.style.display = 'block';
+    resultCard.scrollIntoView({behavior:'smooth', block:'start'});
+
+  } catch(err){
+    statusBox.classList.remove('show');
+    showError(err.message && err.message !== 'OCR_FAILED' && err.message !== 'SIMPLIFY_FAILED' ? err.message : "Something went wrong. Please try a clearer photo or try again.");
+  } finally {
+    goBtn.disabled = false;
+  }
+}
+
+let speaking = false;
+listenBtn.addEventListener('click', ()=>{
+  if(!('speechSynthesis' in window)) return;
+  if(speaking){
+    window.speechSynthesis.cancel();
+    speaking = false;
+    listenBtn.classList.remove('speaking');
+    listenBtn.textContent = '🔊 Read it aloud';
+    return;
+  }
+  const utter = new SpeechSynthesisUtterance(simplifiedPlainText);
+  utter.rate = 0.95;
+  utter.onend = ()=>{ speaking=false; listenBtn.classList.remove('speaking'); listenBtn.textContent='🔊 Read it aloud'; };
+  window.speechSynthesis.speak(utter);
+  speaking = true;
+  listenBtn.classList.add('speaking');
+  listenBtn.textContent = '⏹ Stop reading';
+});
+
+copyBtn.addEventListener('click', ()=>{
+  navigator.clipboard.writeText(simplifiedPlainText).then(()=>{
+    copyBtn.textContent = 'Copied!';
+    setTimeout(()=> copyBtn.textContent = 'Copy text', 1500);
+  });
+});
+
+resetBtn.addEventListener('click', ()=>{
+  selectedFile = null;
+  fileInput.value = '';
+  previewWrap.style.display = 'none';
+  goBtn.disabled = true;
+  resultCard.style.display = 'none';
+  clearError();
+  window.scrollTo({top:0, behavior:'smooth'});
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
