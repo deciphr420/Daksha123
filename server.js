@@ -4,7 +4,7 @@ import multer from "multer";
 import Tesseract from "tesseract.js";
 
 const app = express();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 } });
 
 app.use(cors());
 app.use(express.json());
@@ -16,7 +16,6 @@ if (!ANTHROPIC_API_KEY) {
   console.warn("WARNING: ANTHROPIC_API_KEY is not set. /simplify will fail until it is.");
 }
 
-// simple in-memory rate limiter per IP (resets on restart) — swap for Redis in production
 const usage = new Map();
 const DAILY_LIMIT = 20;
 function checkLimit(req, res, next) {
@@ -31,9 +30,13 @@ function checkLimit(req, res, next) {
   next();
 }
 
+app.use((req, res, next) => {
+  console.log(`[REQUEST] ${req.method} ${req.path} at ${new Date().toISOString()}`);
+  next();
+});
+
 app.get("/health", (req, res) => res.json({ ok: true }));
 
-// Step 1: OCR only (lets frontend show extracted text quickly if desired)
 app.post("/ocr", upload.single("image"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No image uploaded." });
@@ -49,7 +52,6 @@ app.post("/ocr", upload.single("image"), async (req, res) => {
   }
 });
 
-// Step 2: Simplify already-extracted text
 app.post("/simplify", checkLimit, async (req, res) => {
   try {
     const { text, language, level } = req.body;
